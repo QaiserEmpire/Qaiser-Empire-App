@@ -1,5 +1,5 @@
-const CACHE = "qe-shell-v1";
-const SHELL = ["./", "./index.html", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png"];
+const CACHE = "qe-shell-v3";
+const SHELL = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
@@ -17,6 +17,6 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (url.origin !== location.origin) return; // app Apps Script sentiasa ambil dari internet
+  if (url.origin !== location.origin) return;
   e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
 });
