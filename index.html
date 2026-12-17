@@ -1,15 +1,32 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ms">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
 <title>Qaiser Empire</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7c3aed">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="QE App">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#FFF6DC}
-iframe{border:0;width:100%;height:100%;display:block}
+  html, body { margin: 0; height: 100%; background: #fff; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #offline { display: none; position: fixed; inset: 0; background: #fff; color: #7c3aed;
+    font-family: sans-serif; text-align: center; padding: 40vh 24px 0; }
 </style>
 </head>
 <body>
-<iframe src="https://script.google.com/macros/s/AKfycbx0Ye3Ylz2JCBcnb0xUEldc25yaYm9IsFiVPX-Y7ZxjiHQ70PAsBideQHuv4DJkE-L_/exec" title="Qaiser Empire" allow="camera"></iframe>
+<iframe id="app" src="https://script.google.com/macros/s/AKfycbwZAqdcnIOVqZKcy6Eyk9TO3_YqAocPow_wMfSxt8SlAr8cZJViS8m1fAhNuhk_9I1C/exec" allow="clipboard-write"></iframe>
+<div id="offline">Tiada internet. Sambung internet dan buka semula app ya.</div>
+<script>
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+  function check() {
+    document.getElementById("offline").style.display = navigator.onLine ? "none" : "block";
+  }
+  addEventListener("online", check); addEventListener("offline", check); check();
+</script>
 </body>
 </html>
