@@ -210,15 +210,6 @@ td:last-child,th:last-child{text-align:right}
 
 </style>
 
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14297A">
-<link rel="manifest" href="./manifest.json">
-<link rel="apple-touch-icon" href="./icon-192.png">
-<script>
-if('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(function(){}); }
-</script>
-
-  
 </head>
 <body>
 <div id="app"></div>
@@ -257,46 +248,28 @@ function toast(m){ var t=document.getElementById('toast'); t.textContent=m; t.st
 function busy(n){ pending+=n; document.getElementById('busy').style.display = pending>0?'block':'none';
   [].forEach.call(document.querySelectorAll('button[type=submit],[data-act]'),function(b){ b.disabled = pending>0; }); }
 
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbx0Ye3Ylz2JCBcnb0xUEldc25yaYm9IsFiVPX-Y7ZxjiHQ70PAsBideQHuv4DJkE-L_/exec';
-
 function server(fn, args){
-  return new Promise(function(ok, fail){
-    if(!navigator.onLine){ fail(new Error('Tiada sambungan internet.')); return; }
+  return new Promise(function(ok,fail){
     busy(1);
-    var payload = (fn === 'login')
-      ? { fn: 'login', pin: args[0] }
-      : { fn: args[1], token: args[0], p: args[2] || {} };
-
-    fetch(GAS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    })
-    .then(function(r){ return r.json(); })
-    .then(function(j){
-      busy(-1);
-      if(!j.ok){
-        var m = String(j.err || '').replace(/^Error:\s*/,'');
-        if(m.indexOf('SESI_TAMAT') > -1){ TOKEN=''; D=null; store(''); cacheData(null); render(); toast('Sesi tamat. Sila masuk istana semula.'); }
+    var r = google.script.run
+      .withSuccessHandler(function(x){ busy(-1); ok(x); })
+      .withFailureHandler(function(e){
+        busy(-1);
+        var m = String(e && e.message || e).replace(/^Error:\s*/,'');
+        if(m.indexOf('SESI_TAMAT')>-1){ TOKEN=''; D=null; store(''); render(); toast('Sesi tamat. Sila masuk istana semula.'); }
         else toast(m);
-        fail(new Error(m));
-      } else {
-        ok(j.res);
-      }
-    })
-    .catch(function(e){
-      busy(-1);
-      toast('Ralat sambungan ke istana. Cuba sebentar lagi.');
-      fail(e);
-    });
+        fail(e);
+      });
+    r[fn].apply(r,args);
   });
 }
-
 function call(action,p){ return server('api',[TOKEN,action,p||{}]); }
 function act(action,p,msg,next){
   return call(action,p).then(function(r){ D=r.data; cacheData(D); if(next) next(r.result); render(); if(msg) toast(msg); }, function(){});
 }
-function go(v,a){ view=v; arg=a||null; if(v==='sale') cart={}; render(); window.scrollTo(0,0); }
+if(v !== 'sale') repeatDraft = null;
+
+function go(v,a){ view=v; arg=a||null; if(v==='sale') cart={}; else repeatDraft=null; render(); window.scrollTo(0,0); }
 
 var ICON = {
   produk:'<path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/>',
@@ -647,7 +620,10 @@ V.order = function(){
       +  '</div>';
   }
 
-  if(o.hasProof) h += '<button data-act="proof" data-arg="' + esc(o.id) + '">Lihat bukti persembahan harta</button><div id="proofbox" style="text-align:center"></div>';
+    if(o.hasProof) h += '<button data-act="proof" data-arg="' + esc(o.id) + '">Lihat bukti persembahan harta</button><div id="proofbox" style="text-align:center"></div>';
+  if(o.payment === 'Dibayar' || o.status === 'Siap'){
+    h += '<button type="button" class="gold" data-go="thanks" data-arg="' + esc(o.id) + '">💌 Kad Penghargaan Diraja</button>';
+  }
   if(isBoss() && o.status !== 'Batal'){
     h += '<form data-form="setDelivery" class="k"><input type="hidden" name="id" value="' + esc(o.id) + '">'
       +  '<label>🛵 Belanja perjalanan (RM)<input name="delivery" type="number" min="0" step="0.01" value="' + (o.delivery || '0') + '"></label>'
@@ -657,7 +633,6 @@ V.order = function(){
   }
   return h + '</main>';
 };
-
 
 
 function jualItemPrice(i){
@@ -804,6 +779,38 @@ function paper(kind){
 
 V.invoice = function(){ return paper('invois'); };
 V.resit = function(){ return paper('resit'); };
+V.thanks = function(){
+  var o = D.orders.filter(function(x){ return x.id === arg; })[0]; if(!o) return V.orders();
+  var isAgentDoc = !isBoss() && !!o.agentId;
+  var namaPenerima = o.customer;
+  var pengirim = isAgentDoc ? ('Tuan Puteri ' + D.me.name + ' · Qaiser Empire') : 'Permaisuri Qaiser Empire';
+  var waClean = String(o.phone || '').replace(/\D/g, '');
+  if(waClean.indexOf('0') === 0) waClean = '6' + waClean;
+
+  return head('Kad Penghargaan', 'Warkah terima kasih buat Hartawan Diraja.') + '<main style="padding-bottom:110px">'
+    + '<button data-go="order" data-arg="' + esc(o.id) + '" style="align-self:flex-start">‹ Kembali ke Titah</button>'
+    + '<div class="doc" id="doc-pdf" style="padding:32px 24px">'
+    +   logo('logo')
+    +   '<div class="doc-banner" style="font-size:18px">Warkah Penghargaan Diraja</div>'
+    +   '<div style="font-size:15px;color:#3E2712;line-height:1.6;margin:4px 0">'
+    +     'Menjunjung kasih setinggi-tingginya buat<br>'
+    +     '<b style="font-size:20px;color:#78350F;font-family:\'Cinzel\',serif">' + esc(namaPenerima) + '</b><br>'
+    +     'atas kesudian bertitah dan menikmati santapan dari istana kami.'
+    +   '</div>'
+    +   '<div class="doc-meta" style="justify-content:center;text-align:center;flex-direction:column;gap:4px">'
+    +     '<span class="small">Rujukan Titah: <b>' + esc(o.id) + '</b> · ' + tarikh(o.dueDate) + '</span>'
+    +     '<span style="font-size:13px;color:#4A2508"><i>“Semoga santapan ini membawa kebahagiaan dan keberkatan buat seisi teratak.”</i></span>'
+    +   '</div>'
+    +   '<div style="margin-top:6px;font-family:\'Cinzel\',serif;font-size:13px;font-weight:700;color:#5C3612">'
+    +     'Dengan ingatan tulus ikhlas,<br><span style="font-size:15px;color:#3E2712">' + esc(pengirim) + '</span>'
+    +   '</div>'
+    + '</div>'
+    + '<button type="button" class="p" data-act="shareimg" data-fn="Penghargaan-' + esc(o.id) + '.png" data-waph="' + waClean + '" data-wanm="' + esc(namaPenerima) + '" data-waid="' + esc(o.id) + '" data-waresit="1" style="width:100%;margin-top:8px;background:linear-gradient(135deg,#16A34A,#15803D);border-color:#4ADE80;color:#fff;box-shadow:0 3px 0 #14532D">'
+    +   '📲 Hantar Kad Ucapan ke WhatsApp (' + esc(namaPenerima) + ')'
+    + '</button>'
+    + '</main>';
+};
+
 
 function waBtns(o, isResit){
   var prefix = isResit ? 'Resit-' : 'Invois-';
@@ -1004,22 +1011,33 @@ function openPicker(row){
   });
 }
 
+var repeatDraft = null;
 
 V.sale = function(){
-  var d=new Date(), hari=('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear();
-  var h=head('Titah Baharu')+'<main><form data-form="createOrder"><h2>📜 Butiran Titah</h2>';
-  if(isBoss()) h+='<label>Diutus oleh<select name="agentId" id="who"><option value="">Permaisuri (harga Hartawan Diraja)</option>'+D.agents.filter(function(a){return a.active;}).map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.name)+' (harga Tuan Puteri)</option>';}).join('')+'</select></label>';
-  return h+'<label>📆 Tarikh titah<input value="'+hari+'" readonly></label>'
-   +'<label>🚚 Kaedah serahan<select name="method"><option value="Pick Up">Pick Up (berangkat ambil)</option><option value="Delivery">Delivery (persembah ke teratak)</option></select></label>'
-   +'<label>🗓️ Tarikh santapan<input name="dueDate" type="date" required min="'+D.today+'" value="'+D.today+'"></label>'
-   +'<label>⏰ Waktu santapan<select name="dueTime">'+masa()+'</select></label>'
-   +'<h2>🛒 Santapan × Kuantiti</h2><div id="items">'+irow(1)+'</div><button type="button" data-act="additem">+ Tambah santapan</button>'
-   +'<h2>⚠️ Titah Khas</h2><label>Contoh: perisa kek, tulisan atas kek, hajat khas<textarea name="note" rows="2" maxlength="250"></textarea></label>'
-   +'<h2>👤 Butiran Penerima</h2><label>✒️ Nama<input name="customer" required maxlength="80"></label>'
-   +'<label>📬 Alamat<textarea name="address" rows="2" maxlength="250"></textarea></label><label>📱 No. telefon<input name="phone" type="tel" maxlength="20"></label>'
-   +'<div class="k small">🛵 Upah penghantaran akan dimaklumkan oleh Permaisuri selepas titah diterima.</div>'
-   +'<div class="k hero">JUMLAH UFTI<b id="tot">RM0.00</b></div><button type="submit" class="p">Persembahkan titah</button></form></main>';
+  var rd = repeatDraft;
+  var h = head(rd ? 'Titah Ulangan (Repeat)' : 'Titah Baharu') + '<main><form data-form="createOrder"><h2>📜 Butiran Titah</h2>';
+  if(isBoss()){
+    h += '<label>Diutus oleh<select name="agentId" id="who"><option value="">Permaisuri (harga rakyat)</option>'
+      +  D.agents.filter(function(a){ return a.active; }).map(function(a){ return '<option value="' + esc(a.id) + '">' + esc(a.name) + ' (harga Tuan Puteri)</option>'; }).join('')
+      +  '</select></label>'
+      +  '<label>📆 Tarikh titah<input name="orderDate" type="date" required value="' + D.today + '"></label>';
+  } else {
+    var d = new Date(), hari = ('0'+d.getDate()).slice(-2) + '/' + ('0'+(d.getMonth()+1)).slice(-2) + '/' + d.getFullYear();
+    h += '<label>📆 Tarikh titah<input value="' + hari + '" readonly></label>';
+  }
+  var dueAttr = isBoss() ? 'value="' + D.today + '"' : 'min="' + D.today + '" value="' + D.today + '"';
+  return h + '<label>🚚 Kaedah serahan<select name="method"><option value="Pick Up">Pick Up (berangkat ambil)</option><option value="Delivery">Delivery (persembah ke teratak)</option></select></label>'
+   + '<label>🗓️ Tarikh santapan<input name="dueDate" type="date" required ' + dueAttr + '></label>'
+   + '<label>⏰ Waktu santapan<select name="dueTime">' + masa() + '</select></label>'
+   + '<h2>🛒 Santapan × Kuantiti</h2><div id="items">' + irow(1) + '</div><button type="button" data-act="additem">+ Tambah santapan</button>'
+   + '<h2>⚠️ Titah Khas</h2><label>Contoh: perisa kek, tulisan atas kek, hajat khas<textarea name="note" rows="2" maxlength="250"></textarea></label>'
+   + '<h2>👤 Butiran Penerima</h2><label>✒️ Nama<input name="customer" required maxlength="80" value="' + esc(rd ? rd.name : '') + '"></label>'
+   + '<label>📬 Alamat<textarea name="address" rows="2" maxlength="250">' + esc(rd ? rd.address : '') + '</textarea></label>'
+   + '<label>📱 No. telefon<input name="phone" type="tel" maxlength="20" value="' + esc(rd ? rd.phone : '') + '"></label>'
+   + '<div class="k small">🛵 Belanja perjalanan akan dimaklumkan oleh Permaisuri selepas titah diterima.</div>'
+   + '<div class="k hero">JUMLAH UFTI<b id="tot">RM0.00</b></div><button type="submit" class="p">Persembahkan titah</button></form></main>';
 };
+
 
 function total(){
   var who = document.getElementById('who'), ag = isBoss() && who && who.value, t = 0;
@@ -1254,19 +1272,38 @@ function getAlerts(){
 V.amaran = function(){
   var a = getAlerts(), boss = isBoss();
 
-  function sec(title, badgeCls, items, emptyMsg){
+  function waFollowBtn(o, jenis){
+    var isAgent = boss && !!o.agentId;
+    var ag = isAgent ? D.agents.filter(function(x){ return x.id === o.agentId; })[0] : null;
+    var ph = String((ag ? ag.phone : o.phone) || '').replace(/\D/g, '');
+    if(ph.indexOf('0') === 0) ph = '6' + ph;
+    if(!ph) return '';
+
+    var nama = ag ? ('Tuan Puteri ' + ag.name) : o.customer;
+    var ayat = jenis === 'bayar'
+      ? 'Menjunjung kasih ' + nama + ', sekadar peringatan lembut berkenaan baki ufti ' + rm(o.total) + ' bagi Titah ' + o.id + ' (' + tkh(o.dueDate) + '). 👑💙'
+      : 'Menjunjung kasih ' + nama + ', santapan bagi Titah ' + o.id + ' dijadualkan pada ' + tkh(o.dueDate) + (o.dueTime ? ' jam ' + jam(o.dueTime) : '') + ' (' + (o.method||'-') + '). Mohon pengesahan ya! 👑✨';
+
+    return '<button type="button" data-wafollow="' + ph + '" data-wamsg="' + esc(ayat) + '" style="width:100%;margin-top:6px;min-height:38px;font-size:12.5px;background:rgba(22,163,74,.22);border-color:#4ADE80;color:#BBF7D0">'
+      + '📲 Susulan WhatsApp Pantas (' + esc(nama) + ')'
+      + '</button>';
+  }
+
+  function sec(title, badgeCls, items, emptyMsg, jenisWa){
     return '<div class="k">'
       + '<div class="row" style="margin-bottom:8px">'
       +   '<h2 style="font-size:16px">' + title + '</h2>'
       +   '<span class="tag ' + badgeCls + '">' + items.length + '</span>'
       + '</div>'
       + (items.length
-          ? '<div style="display:flex;flex-direction:column;gap:10px">' + items.map(orderCard).join('') + '</div>'
+          ? '<div style="display:flex;flex-direction:column;gap:12px">' + items.map(function(o){
+              return '<div>' + orderCard(o) + waFollowBtn(o, jenisWa) + '</div>';
+            }).join('') + '</div>'
           : '<div class="small" style="padding:6px 0">' + emptyMsg + '</div>')
       + '</div>';
   }
 
-  var h = head('Pusat Amaran Istana', 'Pemantauan tindakan segera & jadual terdekat.') + '<main>'
+  var h = head('Pusat Amaran & Susulan', 'Tindakan segera & susulan WhatsApp pantas.') + '<main>'
     + '<div class="hero-box" style="padding:14px 16px">'
     +   '<div class="hero-left">'
     +     '<div class="hero-ico" style="width:48px;height:48px;font-size:24px">🔔</div>'
@@ -1279,16 +1316,14 @@ V.amaran = function(){
     +   '</div>'
     + '</div>';
 
-  if(a.lewat.length){
-    h += sec('🚨 Titah Sudah Lewat', 'red', a.lewat, '');
-  }
+  if(a.lewat.length) h += sec('🚨 Titah Sudah Lewat', 'red', a.lewat, '', 'jadual');
   if(boss){
-    h += sec('🛵 Menunggu Penetapan Belanja Perjalanan', 'gold', a.tungguUpah, 'Semua titah Tuan Puteri telah ditetapkan belanja perjalanan.');
-    h += sec('🧾 Bukti Bayaran Menunggu Perkenan', 'gold', a.semakBukti, 'Tiada bukti bayaran baharu yang menunggu semakan.');
+    h += sec('🛵 Menunggu Penetapan Belanja Perjalanan', 'gold', a.tungguUpah, 'Semua titah Tuan Puteri telah ditetapkan belanja perjalanan.', 'jadual');
+    h += sec('🧾 Bukti Bayaran Menunggu Perkenan', 'gold', a.semakBukti, 'Tiada bukti bayaran baharu yang menunggu semakan.', 'bayar');
   } else {
-    h += sec('👑 Invois HQ Sedia Dibayar', 'gold', a.invReadyAgent, 'Tiada invois tertunggak daripada Permaisuri.');
+    h += sec('👑 Invois HQ Sedia Dibayar', 'gold', a.invReadyAgent, 'Tiada invois tertunggak daripada Permaisuri.', 'bayar');
   }
-  h += sec('⏰ Santapan Hari Ini & Esok', 'green', a.sediaHariIni, 'Tiada santapan dijadualkan untuk hari ini atau esok.');
+  h += sec('⏰ Susulan Santapan Hari Ini & Esok', 'green', a.sediaHariIni, 'Tiada santapan dijadualkan untuk hari ini atau esok.', 'jadual');
 
   return h + '</main>';
 };
@@ -1454,6 +1489,65 @@ function copyPrepList(sid){
   }
 }
 
+var custQ = '';
+
+V.pelanggan = function(){
+  var map = {}, listCust = [];
+  live().forEach(function(o){
+    var tel = String(o.phone || '').replace(/\D/g, '');
+    var key = tel ? tel : String(o.customer || '').toLowerCase().trim();
+    if(!key) return;
+    if(!map[key]){
+      map[key] = { name: o.customer, phone: o.phone || '', address: o.address || '', count: 0, spent: 0, lastDate: o.date, lastItems: '' };
+      listCust.push(map[key]);
+    }
+    var c = map[key];
+    c.count += 1;
+    c.spent += Number(o.total || 0);
+    if(o.date >= c.lastDate){
+      c.lastDate = o.date; c.name = o.customer;
+      if(o.phone) c.phone = o.phone;
+      if(o.address) c.address = o.address;
+      c.lastItems = (o.items || []).map(function(i){ return i.qty + '× ' + i.name; }).join(', ');
+    }
+  });
+
+  listCust.sort(function(a, b){ return b.spent - a.spent; });
+  var repeatCount = listCust.filter(function(c){ return c.count > 1; }).length;
+  var q = String(custQ || '').toLowerCase().trim();
+  var filtered = listCust.filter(function(c){
+    return !q || (c.name + ' ' + c.phone + ' ' + c.address).toLowerCase().indexOf(q) > -1;
+  });
+
+  function renderCustCard(c){
+    var huruf = String(c.name || 'R').trim().split(/\s+/).slice(0,2).map(function(w){ return w[0]; }).join('').toUpperCase();
+    var waClean = String(c.phone || '').replace(/\D/g, '');
+    if(waClean.indexOf('0') === 0) waClean = '6' + waClean;
+    var waBtn = waClean ? '<button type="button" class="p" data-wacust="' + waClean + '" data-cname="' + esc(c.name) + '" style="min-height:36px;padding:4px 12px;font-size:12px">📲 WhatsApp</button>' : '';
+
+    return '<div class="k" style="display:flex;flex-direction:column;gap:8px">'
+      + '<div class="row"><div class="ocust" style="min-width:0"><div class="oav">' + esc(huruf) + '</div>'
+      + '<div style="min-width:0"><div style="font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(c.name) + '</div>'
+      + '<div class="small" style="font-size:12px">' + esc(c.phone || 'Tiada no. telefon') + '</div></div></div>'
+      + (c.count > 1 ? '<span class="tag gold">⭐ Setia (' + c.count + '×)</span>' : '<span class="tag">1× Titah</span>') + '</div>'
+      + (c.address ? '<div class="small" style="font-size:12px">📬 ' + esc(c.address) + '</div>' : '')
+      + (c.lastItems ? '<div class="small" style="font-size:12px;color:#CFD8FF">🛒 Terkini (' + tarikh(c.lastDate) + '): ' + esc(c.lastItems) + '</div>' : '')
+      + '<div class="row" style="padding-top:6px;border-top:1px solid rgba(255,255,255,.1)">'
+      + '<div><span class="small" style="font-size:11px">Jumlah Ufti: </span><b style="color:#FFD95E;font-size:15px">' + rm(c.spent) + '</b></div>'
+      + '<div style="display:flex;gap:6px"><button type="button" data-repeat="' + esc(c.name) + '" data-rph="' + esc(c.phone) + '" data-raddr="' + esc(c.address) + '" style="min-height:36px;padding:4px 10px;font-size:12px;border-color:var(--g);color:#FFD95E">🔁 Repeat</button>' + waBtn + '</div>'
+      + '</div></div>';
+  }
+
+  return head('Buku Hartawan Diraja', 'Direktori hartawan & rekod tempahan santapan.') + '<main>'
+    + '<div class="grid2">'
+    +   '<div class="stat-card"><div class="stat-ico">👑</div><div class="stat-lbl">Jumlah Hartawan</div><div class="stat-num">' + listCust.length + '</div><span class="up">Berdaftar</span></div>'
+    +   '<div class="stat-card"><div class="stat-ico">⭐</div><div class="stat-lbl">Hartawan Setia</div><div class="stat-num">' + repeatCount + '</div><span class="small" style="font-size:11px">Bertitah &gt; 1 kali</span></div>'
+    + '</div>'
+    + '<input type="search" id="cust-search" placeholder="🔍 Cari nama hartawan, no. telefon, atau teratak..." value="' + esc(custQ) + '" style="margin-top:0">'
+    + '<div id="cust-list" style="display:flex;flex-direction:column;gap:12px">'
+    +   (filtered.length ? filtered.map(renderCustCard).join('') : '<div class="k small" style="text-align:center">Tiada rekod hartawan dijumpai.</div>')
+    + '</div></main>';
+};
 
 V.profil=function(){
   var h=head('Mohor & PIN')+'<main><div class="k">'+esc(D.me.name)+'</div>';
@@ -1490,16 +1584,17 @@ function loginView(){
     + '</div></div>';
 }
 
-
 function render(){
   if(!D){ $app.innerHTML=loginView(); return; }
   var tabs=[['home','Istana'],['orders','Titah'],['sale','+'],['kalendar','Takwim'],['menu','Balai']];
   $app.innerHTML=(V[view]||V.home)()+'<nav>'+tabs.map(function(t){
+    return '<button data-go="'+t[0]+'" class="'+(t[0]==='sale'?'plus':view===t[0]?'on':'')+'"'+(t[0]==='sale'?' aria-label="Titah baharu"':'')+'>'+t[1]+'</button>';
+  }).join('')+'</nav>';
   if(view === 'kalkulator') updateCalc();
-  return '<button data-go="'+t[0]+'" class="'+(t[0]==='sale'?'plus':view===t[0]?'on':'')+'"'+(t[0]==='sale'?' aria-label="Titah baharu"':'')+'>'+t[1]+'</button>';}).join('')+'</nav>';
   var qr=document.getElementById('qrbox');
   if(qr && D.hasQr) call('image',{kind:'qr'}).then(function(src){ if(src) qr.innerHTML='<img class="proof" alt="Mohor QR bayaran" src="'+esc(src)+'">'; },function(){});
 }
+
 
 /* ---------- Acara ---------- */
 document.addEventListener('click',function(e){
@@ -1570,6 +1665,28 @@ document.addEventListener('click',function(e){
       price: Number(document.getElementById('c-sl').value) || 0
     };
     return go('produk', 'new');
+  }
+
+  if(b.dataset.repeat){
+    repeatDraft = { name: b.dataset.repeat, phone: b.dataset.rph || '', address: b.dataset.raddr || '' };
+    return go('sale');
+  }
+  if(b.dataset.wafollow){
+    var urlWa = atob('aHR0cHM6Ly93YS5tZS8=') + b.dataset.wafollow + '?text=' + encodeURIComponent(b.dataset.wamsg || '');
+    var w = window.open(urlWa, '_blank');
+    if(!w) window.top.location.href = urlWa;
+    return;
+  }
+
+  if(b.dataset.repeat){
+    repeatDraft = { name: b.dataset.repeat, phone: b.dataset.rph || '', address: b.dataset.raddr || '' };
+    return go('sale');
+  }
+  if(b.dataset.wafollow){
+    var urlWa = atob('aHR0cHM6Ly93YS5tZS8=') + b.dataset.wafollow + '?text=' + encodeURIComponent(b.dataset.wamsg || '');
+    var w = window.open(urlWa, '_blank');
+    if(!w) window.top.location.href = urlWa;
+    return;
   }
 
     var a=b.dataset.act; if(!a) return;
@@ -1671,21 +1788,15 @@ var AC;
 function bunyi(f){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); AC.resume(); var o=AC.createOscillator(), g=AC.createGain(); o.frequency.value=f||660; g.gain.setValueAtTime(0.15,AC.currentTime); g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+0.12); o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime+0.12); }catch(e){} }
 document.addEventListener('click',function(e){ if(e.target.closest('button')) bunyi(); },true);
 setInterval(function(){
-  if(!D || D.me.role !== 'boss' || pending || !navigator.onLine) return;
-  fetch(GAS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ fn: 'load', token: TOKEN, p: {} })
-  }).then(function(r){ return r.json(); }).then(function(j){
-    if(!j.ok || !D || pending) return;
-    var d = j.res;
-    var lama = {}; D.orders.forEach(function(o){ lama[o.id] = 1; });
-    var baru = d.orders.filter(function(o){ return !lama[o.id] && o.agentId; });
-    D.orders = d.orders; cacheData(D);
-    if(baru.length){ bunyi(880); setTimeout(function(){ bunyi(1175); }, 200); toast('Titah baharu daripada Tuan Puteri!'); if(view==='home'||view==='orders'||view==='amaran') render(); }
-  }).catch(function(){});
-}, 30000);
-
+  if(!D || D.me.role!=='boss' || pending) return;
+  google.script.run.withSuccessHandler(function(d){
+    if(!D || pending) return;
+    var lama={}; D.orders.forEach(function(o){lama[o.id]=1;});
+    var baru=d.orders.filter(function(o){return !lama[o.id] && o.agentId;});
+    D.orders=d.orders;
+    if(baru.length){ bunyi(880); setTimeout(function(){bunyi(1175);},200); toast('Titah baharu daripada Tuan Puteri!'); if(view==='home'||view==='orders'||view==='amaran') render(); }
+  }).api(TOKEN,'load',{});
+},30000);
 
 function syncOfflineQueue(){
   if(!navigator.onLine || !TOKEN) return;
