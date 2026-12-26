@@ -248,27 +248,45 @@ function toast(m){ var t=document.getElementById('toast'); t.textContent=m; t.st
 function busy(n){ pending+=n; document.getElementById('busy').style.display = pending>0?'block':'none';
   [].forEach.call(document.querySelectorAll('button[type=submit],[data-act]'),function(b){ b.disabled = pending>0; }); }
 
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbx0Ye3Ylz2JCBcnb0xUEldc25yaYm9IsFiVPX-Y7ZxjiHQ70PAsBideQHuv4DJkE-L_/exec';
+
 function server(fn, args){
-  return new Promise(function(ok,fail){
+  return new Promise(function(ok, fail){
+    if(!navigator.onLine){ fail(new Error('Tiada sambungan internet.')); return; }
     busy(1);
-    var r = google.script.run
-      .withSuccessHandler(function(x){ busy(-1); ok(x); })
-      .withFailureHandler(function(e){
-        busy(-1);
-        var m = String(e && e.message || e).replace(/^Error:\s*/,'');
-        if(m.indexOf('SESI_TAMAT')>-1){ TOKEN=''; D=null; store(''); render(); toast('Sesi tamat. Sila masuk istana semula.'); }
+    var payload = (fn === 'login')
+      ? { fn: 'login', pin: args[0] }
+      : { fn: args[1], token: args[0], p: args[2] || {} };
+
+    fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      busy(-1);
+      if(!j.ok){
+        var m = String(j.err || '').replace(/^Error:\s*/,'');
+        if(m.indexOf('SESI_TAMAT') > -1){ TOKEN=''; D=null; store(''); cacheData(null); render(); toast('Sesi tamat. Sila masuk istana semula.'); }
         else toast(m);
-        fail(e);
-      });
-    r[fn].apply(r,args);
+        fail(new Error(m));
+      } else {
+        ok(j.res);
+      }
+    })
+    .catch(function(e){
+      busy(-1);
+      toast('Ralat sambungan ke istana. Cuba sebentar lagi.');
+      fail(e);
+    });
   });
 }
+
 function call(action,p){ return server('api',[TOKEN,action,p||{}]); }
 function act(action,p,msg,next){
   return call(action,p).then(function(r){ D=r.data; cacheData(D); if(next) next(r.result); render(); if(msg) toast(msg); }, function(){});
 }
-if(v !== 'sale') repeatDraft = null;
-
 function go(v,a){ view=v; arg=a||null; if(v==='sale') cart={}; else repeatDraft=null; render(); window.scrollTo(0,0); }
 
 var ICON = {
