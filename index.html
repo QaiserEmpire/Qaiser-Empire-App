@@ -659,6 +659,7 @@ function jualItemPrice(i){
 }
 
 function items(o, showImg, useSellPrice){
+  var tunjukDisc = Number(o.discount || 0) > 0 && (useSellPrice || !o.agentId);
   return '<table style="margin-top:8px"><tr><th>Santapan</th><th>Bil.</th><th>Jumlah</th></tr>' + o.items.map(function(i){
     var imgTag = '';
     if(showImg){
@@ -674,9 +675,9 @@ function items(o, showImg, useSellPrice){
          + '<td>' + rm(hrg * i.qty) + '</td>'
          + '</tr>';
   }).join('')
-  + (o.delivery ? '<tr><td>Upah Penghantaran</td><td></td><td>' + rm(o.delivery) + '</td></tr>' : '') + '</table>';
+  + (o.delivery ? '<tr><td>Belanja Perjalanan</td><td></td><td>' + rm(o.delivery) + '</td></tr>' : '')
+  + (tunjukDisc ? '<tr><td style="color:#4ADE80">🏷️ Diskaun</td><td></td><td style="color:#4ADE80">- ' + rm(o.discount) + '</td></tr>' : '') + '</table>';
 }
-
 
 var HARI_PENUH = ['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
 var BLN_PENUH  = ['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
@@ -756,7 +757,15 @@ function paper(kind){
   var untukPelanggan = !isAgentDoc;
   var to = untukPelanggan ? o.customer : agentName(o.agentId);
   var baseJual = o.items.reduce(function(s, i){ return s + (untukPelanggan ? jualItemPrice(i) : Number(i.price)) * i.qty; }, 0);
-  var jumPaparan = baseJual + Number(o.delivery || 0);
+  var discTolak = (untukPelanggan || !o.agentId) ? Number(o.discount || 0) : 0;
+  var jumPaparan = Math.max(0, baseJual + Number(o.delivery || 0) - discTolak);
+
+  var lokDoc = pickupInfo(o, false);
+  var kotakDocPickup = lokDoc
+    ? '<div style="text-align:left;padding:8px 10px;border-radius:10px;background:rgba(140,98,41,.12);border:1px solid rgba(140,98,41,.45);font-size:12px;color:#3E2712">'
+      + '<b>📍 Lokasi Pengambilan:</b><br>' + lokDoc
+      + '</div>'
+    : '';
 
   var h = '<main style="padding-bottom:110px">'
     + '<button data-go="order" data-arg="' + esc(o.id) + '" style="align-self:flex-start">‹ Tutup Warkah</button>'
@@ -770,6 +779,7 @@ function paper(kind){
     +     '<div style="text-align:right"><b style="color:#78350F;font-size:14px">' + esc(o.id) + '</b><br><span class="small">' + tarikh(resit ? o.paidDate : o.date) + '</span></div>'
     +   '</div>'
     +   '<div class="small" style="text-align:left;padding:0 4px">🚚 <b>' + esc(o.method || '-') + '</b> · 🗓️ ' + tarikh(o.dueDate) + (o.dueTime ? ' · ⏰ ' + jam(o.dueTime) : '') + '</div>'
+    +   kotakDocPickup
     +   items(o, false, untukPelanggan)
     +   '<div class="doc-total">'
     +     '<span style="font-weight:700;color:#3E2712">' + (resit ? 'Jumlah harta diterima' : 'Jumlah ufti perlu dibayar') + '</span>'
@@ -793,7 +803,6 @@ function paper(kind){
 
   return h + '</div>' + waBtns(o, resit) + '</main>';
 }
-
 
 V.invoice = function(){ return paper('invois'); };
 V.resit = function(){ return paper('resit'); };
@@ -1049,6 +1058,7 @@ V.sale = function(){
    + '<label>⏰ Waktu santapan<select name="dueTime">' + masa() + '</select></label>'
    + '<h2>🛒 Santapan × Kuantiti</h2><div id="items">' + irow(1) + '</div><button type="button" data-act="additem">+ Tambah santapan</button>'
    + '<h2>⚠️ Titah Khas</h2><label>Contoh: perisa kek, tulisan atas kek, hajat khas<textarea name="note" rows="2" maxlength="250"></textarea></label>'
+   + '<label>🏷️ Diskaun (RM)<input name="discount" id="disc-in" type="number" min="0" step="0.01" placeholder="0.00"></label>'
    + '<h2>👤 Butiran Penerima</h2><label>✒️ Nama<input name="customer" required maxlength="80" value="' + esc(rd ? rd.name : '') + '"></label>'
    + '<label>📬 Alamat<textarea name="address" rows="2" maxlength="250">' + esc(rd ? rd.address : '') + '</textarea></label>'
    + '<label>📱 No. telefon<input name="phone" type="tel" maxlength="20" value="' + esc(rd ? rd.phone : '') + '"></label>'
@@ -1070,7 +1080,10 @@ function total(){
       if(lbl) lbl.textContent = pr.name + ' (' + rm(harga) + ')';
     }
   });
-  var el = document.getElementById('tot'); if(el) el.textContent = rm(t);
+var discEl = document.getElementById('disc-in');
+var disc = discEl ? Math.max(0, Number(discEl.value) || 0) : 0;
+var el = document.getElementById('tot');
+if(el) el.textContent = rm(isBoss() ? Math.max(0, t - disc) : t);
 }
 
 function field(label,name,val,extra){ return '<label>'+label+'<input name="'+name+'" value="'+esc(val)+'" '+(extra||'')+'></label>'; }
